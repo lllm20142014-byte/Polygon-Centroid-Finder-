@@ -11,49 +11,53 @@ coords = []
 start = None
 line = None
 area = 0
+areaSigned = 0
 centroid = None
+isDrawing = False
 
 textArea = canvas.create_text(100, 30, text="", fill="black", font=("Arial", 11))
 textCentroid = canvas.create_text(100, 50, text="", fill="black", font=("Arial", 11))
+textPosition = canvas.create_text(50, 380, text="", fill="black", font=("Arial", 10))
 resetMessage = canvas.create_text(250, 380, text="Cmd-r to reset canvas", fill="black", font=("Arial", 8))
 
-def lclick(event=None):
-    global start, line, coords
-    
-    if start is None:
-        coords.clear()
-        start = (event.x, event.y)
-        print(start[0], start[1])
-        canvas.bind("<Motion>", draw)  
-        canvas.delete("temp")    
-    
-def draw(event=None): 
-    global coords, line, start, area, centroid
 
-    if len(coords) > 10 and isNearStart(event.x, event.y): 
-        coords.append(start)
-        start = None
-        canvas.unbind("<Motion>")
-        canvas.create_polygon(coords, 
-            fill="lightblue", 
-            tags="temp")
-        area = polygonArea(coords)
-        centroid = polygonCentroid(coords, area)
-        drawCross(centroid)
+def startDrawing(event=None): 
+    global isDrawing, start, coords
+    coords.clear()
+    start = (event.x, event.y)
+    coords.append(start)
+    canvas.bind("<Motion>", mouseMoves)  
+    canvas.delete("temp")  
+    isDrawing = True
+    
+def mouseMoves(event=None): 
+    global coords, line, area, centroid, isDrawing
+
+    if isDrawing == True: 
+        if len(coords) > 10 and isNearStart(event.x, event.y): 
+            coords.append(start)
+            canvas.create_polygon(coords, 
+                fill="lightblue", 
+                tags="temp")
+            area = polygonArea(coords)
+            canvas.itemconfig(textArea, text=f"Area: {area} px^2")
+            centroid = polygonCentroid(coords, area)
+            canvas.itemconfig(textCentroid, text=f"Centroid: {centroid}")
+            drawCross(centroid)
+            isDrawing = False
+        else: 
+            coords.append((event.x, event.y))
+
+        canvas.delete("lasso")
+        line = canvas.create_line(coords, 
+            fill="black", 
+            width=2, 
+            tags=("lasso", "temp"))
         
-    else: 
-        coords.append((event.x, event.y))
-
-    canvas.delete("lasso")
-    line = canvas.create_line(coords, 
-        fill="black", 
-        width=2, 
-        tags=("lasso", "temp"))
-    print(event.x, event.y)
+    canvas.itemconfig(textPosition, text=("(" + str(event.x) + ", " + str(event.y) + ")"))
 
 def isNearStart(x, y, threshold=5): 
-    if start != None: 
-        s_x, s_y = start
+    s_x, s_y = start
     return abs(x - s_x) < threshold and abs(y - s_y) < threshold
 
 def polygonArea(vertices):
@@ -63,7 +67,6 @@ def polygonArea(vertices):
         sum += vertices[i][0] * vertices[i+1][1] - vertices[i+1][0] * vertices[i][1]
 
     sum = abs(sum/2)
-    canvas.itemconfig(textArea, text=f"Area: {sum} px^2")
     return sum
 
 def polygonCentroid(vertices, area):
@@ -72,14 +75,12 @@ def polygonCentroid(vertices, area):
 
     for i in range(0, len(vertices)-2): 
         c_x += (vertices[i][0] + vertices[i+1][0]) * (vertices[i][0] * vertices[i+1][1] - vertices[i+1][0] * vertices[i][1])
-    for i in range(0, len(vertices)-2): 
-        c_y += (vertices[i][1] + vertices[i+1][1]) * (vertices[i][0] * vertices[i+1][1] - vertices[i+1][0] * vertices[i][1])
+        c_y += (vertices[i][1] + vertices[i+1][1]) * (vertices[i][0] * vertices[i+1][1] - vertices[i+1][0] * vertices[i][1])  
     
     c_x = abs((c_x)/(6 * area))
     c_y = abs((c_y)/(6 * area))
     c_x = round(c_x, 2)
     c_y = round(c_y, 2)
-    canvas.itemconfig(textCentroid, text=f"Centroid: {c_x, c_y}")
     return (c_x, c_y)
 
 def drawCross(coord, size=20): 
@@ -101,17 +102,17 @@ def resetCanvas(event=None):
     start = None
     canvas.unbind("<Motion>")
 
-canvas.bind("<Button-1>", lclick)
+
+canvas.bind("<Button-1>", startDrawing)
 root.bind("<Command-r>", resetCanvas)
 
 
 root.mainloop()
 
 
-
+# doesn't work if drawing is very small, also make the cross size smaller for smaller shapes
 # fix coords so y is as you would expect and not inverted 
 # create possibility for a second or more loops 
 # need to indicate loop beginning to prevent getting lost
 # want to create a detector for self intersection to display error or reset 
-# make something to show your mouse coordinates at all times
-# make something so you snap onto the centroid if youre close enough
+
