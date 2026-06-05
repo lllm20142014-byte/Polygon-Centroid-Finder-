@@ -9,7 +9,7 @@ canvas.pack()
 
 coords = []
 start = None
-area = 0
+sArea = 0
 centroid = None
 isDrawing = False
 
@@ -30,18 +30,20 @@ def startDrawing(event=None):
     isDrawing = True
     
 def mouseMoves(event=None): 
-    global coords, area, centroid, isDrawing
+    global coords, sArea, centroid, isDrawing
 
     if isDrawing == True: 
         if len(coords) > 10 and isNearStart(event.x, event.y): 
             coords.append(start)
+            coordsFiltered = distanceFilter(coords)
             canvas.create_polygon(coords, 
                 fill="lightblue", 
                 tags=("polygon", "temp"))
             canvas.tag_raise("text", "temp")
             canvas.tag_raise("oval", "polygon")
-            area, centroid = rasterAreaCentroid(coords)
-            canvas.itemconfig(textArea, text=f"Area: {area} px^2")
+            sArea = signedPolygonArea(coordsFiltered)
+            centroid = polygonCentroid(coordsFiltered, sArea)
+            canvas.itemconfig(textArea, text=f"Area: {sArea} px^2")
             canvas.itemconfig(textCentroid, text=f"Centroid: {centroid}")
             drawCross(centroid)
             isDrawing = False
@@ -62,17 +64,17 @@ def isNearStart(x, y, threshold=5):
     s_x, s_y = start
     return abs(x - s_x) < threshold and abs(y - s_y) < threshold
 
-if False:
-    def signedPolygonArea(vertices):
-        signedArea = 0
 
-        for i in range(len(vertices)-2): 
-            signedArea += vertices[i][0] * vertices[i+1][1] - vertices[i+1][0] * vertices[i][1]
+def signedPolygonArea(vertices):
+    signedArea = 0
 
-        signedArea /= 2
-        return signedArea
+    for i in range(len(vertices)-2): 
+        signedArea += vertices[i][0] * vertices[i+1][1] - vertices[i+1][0] * vertices[i][1]
 
-    def polygonCentroid(vertices, signedArea):
+    signedArea /= 2
+    return signedArea
+
+def polygonCentroid(vertices, signedArea):
         c_x = 0
         c_y = 0
 
@@ -111,28 +113,22 @@ def resetCanvas(event=None):
     start = None
     canvas.unbind("<Motion>")
 
-from PIL import Image, ImageDraw
+def distanceFilter(points, minDistance=5):
+    filtered = []
+    for p in points: 
+        if not filtered:
+            filtered.append(p)
+            continue
+        dx = p[0] - filtered[-1][0]
+        dy = p[1] - filtered[-1][1]
+        if dx ** 2 + dy ** 2 >= minDistance ** 2: 
+            filtered.append(p)
+    if filtered[-1] != filtered[0]: 
+        filtered.append(filtered[0])
+    return filtered
 
-def rasterAreaCentroid(vertices, size=(root.winfo_width(), root.winfo_height())): 
-    img = Image.new("1", size, 0)
-    draw = ImageDraw.Draw(img)
-    draw.polygon(vertices, fill=1)
-    pixels = img.load()
-    c_x = 0
-    c_y = 0
-    count = 0
 
-    for y in range(size[1]): 
-        for x in range(size[0]):
-            if pixels[x, y]:
-                c_x += x
-                c_y += y 
-                count += 1
-    
-    if count == 0: 
-        return None
-    
-    return count, (c_x/count, c_y/count)
+
 
     
 
@@ -147,6 +143,8 @@ root.bind("<Command-r>", resetCanvas)
 root.mainloop()
 
 
+# make it sweep out the polygon and update centroid and area real time and remove the area in sweeps for holes 
+# add way of importing image and tracing area of subject
 # everything below 10000 px^2 seems inconsistent or incorrect 
 # doesn't work if drawing is very small
 # create possibility for a second or more loops 
