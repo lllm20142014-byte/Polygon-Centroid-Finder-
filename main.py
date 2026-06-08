@@ -12,6 +12,7 @@ start = None
 sArea = 0
 centroid = None
 isDrawing = False
+newLoop = False
 
 textArea = canvas.create_text(100, 30, text="", fill="black", tags="text", font=("Arial", 11))
 textCentroid = canvas.create_text(100, 50, text="", fill="black", tags="text", font=("Arial", 11))
@@ -19,13 +20,19 @@ textPosition = canvas.create_text(50, 380, text="", fill="black", tags="text", f
 resetMessage = canvas.create_text(250, 380, text="Cmd-r to reset canvas", fill="black", tags="text", font=("Arial", 8))
 
 
+
 def startDrawing(event=None): 
-    global isDrawing, start, coords
+    global isDrawing, start, coords, newLoop
     coords.clear()
     start = (event.x, event.y)
     coords.append(start)
     canvas.bind("<Motion>", mouseMoves)  
-    canvas.delete("temp")  
+
+    if not newLoop: 
+        canvas.delete("temp")  
+    else: 
+        newLoop = False
+    
     drawOval(start)
     isDrawing = True
     
@@ -38,12 +45,13 @@ def mouseMoves(event=None):
             coordsFiltered = distanceFilter(coords)
             canvas.create_polygon(coords, 
                 fill="lightblue", 
+                outline="black",
                 tags=("polygon", "temp"))
             canvas.tag_raise("text", "temp")
             canvas.tag_raise("oval", "polygon")
             sArea = signedPolygonArea(coordsFiltered)
             centroid = polygonCentroid(coordsFiltered, sArea)
-            canvas.itemconfig(textArea, text=f"Area: {sArea} px^2")
+            canvas.itemconfig(textArea, text=f"Area: {abs(sArea)} px^2")
             canvas.itemconfig(textCentroid, text=f"Centroid: {centroid}")
             drawCross(centroid)
             isDrawing = False
@@ -56,7 +64,6 @@ def mouseMoves(event=None):
             width=2, 
             tags=("lasso", "temp"))
         canvas.tag_raise("oval", "lasso")
-        print(event.x, event.y)
         
     canvas.itemconfig(textPosition, text=("(" + str(event.x) + ", " + str(event.y) + ")"))
 
@@ -64,11 +71,10 @@ def isNearStart(x, y, threshold=5):
     s_x, s_y = start
     return abs(x - s_x) < threshold and abs(y - s_y) < threshold
 
-
 def signedPolygonArea(vertices):
     signedArea = 0
 
-    for i in range(len(vertices)-2): 
+    for i in range(len(vertices)-1): 
         signedArea += vertices[i][0] * vertices[i+1][1] - vertices[i+1][0] * vertices[i][1]
 
     signedArea /= 2
@@ -78,7 +84,7 @@ def polygonCentroid(vertices, signedArea):
         c_x = 0
         c_y = 0
 
-        for i in range(len(vertices)-2): 
+        for i in range(len(vertices)-1): 
             c_x += (vertices[i][0] + vertices[i+1][0]) * (vertices[i][0] * vertices[i+1][1] - vertices[i+1][0] * vertices[i][1])
             c_y += (vertices[i][1] + vertices[i+1][1]) * (vertices[i][0] * vertices[i+1][1] - vertices[i+1][0] * vertices[i][1])  
         
@@ -127,15 +133,13 @@ def distanceFilter(points, minDistance=5):
         filtered.append(filtered[0])
     return filtered
 
-
-
-
+def addLoop():
+    global newLoop
+    newLoop = True 
     
 
-
-
-
-
+addLoopButton = tk.Button(root, text="Add Loop", command=addLoop)
+addLoopButton.place(x=400, y=5)
 canvas.bind("<Button-1>", startDrawing)
 root.bind("<Command-r>", resetCanvas)
 
@@ -143,10 +147,8 @@ root.bind("<Command-r>", resetCanvas)
 root.mainloop()
 
 
-# make it sweep out the polygon and update centroid and area real time and remove the area in sweeps for holes 
+# create possibility for a second or more loops, make everything list instead
+# maybe need area, centroid list and display for total and each individual
+# implement ray casting algorithm if applicable here idk
 # add way of importing image and tracing area of subject
-# everything below 10000 px^2 seems inconsistent or incorrect 
-# doesn't work if drawing is very small
-# create possibility for a second or more loops 
-# want to create a detector for self intersection to display error or reset 
 # consider implementing some kind of density gradient assigning pixel regions with weights
