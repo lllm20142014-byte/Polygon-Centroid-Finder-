@@ -8,9 +8,10 @@ canvas = tk.Canvas(root, width=500, height=400, bg="white")
 canvas.pack()
 
 coords = []
-start = None
+start = (0, 0)
 sArea = 0
-centroid = None
+areas = []
+centroids = []
 isDrawing = False
 newLoop = False
 
@@ -30,31 +31,50 @@ def startDrawing(event=None):
 
     if not newLoop: 
         canvas.delete("temp")  
+        areas.clear()
+        centroids.clear()
     else: 
+        canvas.delete("csum")
         newLoop = False
     
     drawOval(start)
     isDrawing = True
     
 def mouseMoves(event=None): 
-    global coords, sArea, centroid, isDrawing
+    global coords, sArea, centroids, isDrawing, areas
 
     if isDrawing == True: 
         if len(coords) > 10 and isNearStart(event.x, event.y): 
             coords.append(start)
             coordsFiltered = distanceFilter(coords)
-            canvas.create_polygon(coords, 
-                fill="lightblue", 
-                outline="black",
-                tags=("polygon", "temp"))
             canvas.tag_raise("text", "temp")
             canvas.tag_raise("oval", "polygon")
             sArea = signedPolygonArea(coordsFiltered)
+            areas.append(abs(sArea))
             centroid = polygonCentroid(coordsFiltered, sArea)
-            canvas.itemconfig(textArea, text=f"Area: {abs(sArea)} px^2")
-            canvas.itemconfig(textCentroid, text=f"Centroid: {centroid}")
+            centroids.append(centroid)
+            areaSum = addAreas(areas)
+            canvas.itemconfig(textArea, text=f"Area: {areaSum} px^2")
+            centroidSum = addCentroid(centroids, areas, areaSum)
+            canvas.itemconfig(textCentroid, text=f"Centroid: {centroidSum}")
+
+            if areaSum != areas[0]: 
+                canvas.create_polygon(coords, 
+                    fill="white", 
+                    outline="black",
+                    tags=("polygon", "temp"))
+            else: 
+                canvas.create_polygon(coords, 
+                    fill="lightblue", 
+                    outline="black",
+                    tags=("polygon", "temp"))
+                
             drawCross(centroid)
+
+            if centroidSum != centroid:
+                drawCross(centroidSum, 20, "purple", "csum")
             isDrawing = False
+
         else: 
             coords.append((event.x, event.y))
 
@@ -94,17 +114,17 @@ def polygonCentroid(vertices, signedArea):
         c_y = round(c_y, 2)
         return (c_x, c_y)
 
-def drawCross(coord, size=20): 
+def drawCross(coord, size=10, color="red", tag="temp"): 
     d = size/2
 
     canvas.create_line(coord[0]-d, coord[1], coord[0]+d, coord[1],
-        fill="red", 
+        fill=color, 
         width=3, 
-        tag=("cross", "temp"))
+        tags=("cross", tag))
     canvas.create_line(coord[0], coord[1]-d, coord[0], coord[1]+d,
-        fill="red", 
+        fill=color, 
         width=3, 
-        tags=("cross", "temp"))
+        tags=("cross", tag))
 
 def drawOval(coord, r=4):
     canvas.create_oval(coord[0]-r, coord[1]-r, coord[0]+r, coord[1]+r, 
@@ -136,6 +156,25 @@ def distanceFilter(points, minDistance=5):
 def addLoop():
     global newLoop
     newLoop = True 
+
+def addAreas(areaList): 
+    areaTotal = 0
+
+    for i in range(len(areaList)): 
+        areaTotal += areaList[i]
+    
+    return areaTotal
+
+def addCentroid(centroidList, areaList, areaTotal):
+    ctx, cty = (0, 0)
+
+    for i in range(len(areaList)): 
+        ctx += areaList[i] * centroidList[i][0]
+        cty += areaList[i] * centroidList[i][1]
+    ctx /= areaTotal
+    cty /= areaTotal
+        
+    return (round(ctx, 2), round(cty, 2))
     
 
 addLoopButton = tk.Button(root, text="Add Loop", command=addLoop)
@@ -147,7 +186,12 @@ root.bind("<Command-r>", resetCanvas)
 root.mainloop()
 
 
+# need to store vertices of every individual polygon
+# note: right now, all areas are positive 
+# hardcode negative areas for now until i can detect if they are inside something else 
+# NEED SELF INTERSECTION DETECTION
 # create possibility for a second or more loops, make everything list instead
+# create detection for smaller shape drawn before a bigger one and identify biggest one (if inside)
 # maybe need area, centroid list and display for total and each individual
 # implement ray casting algorithm if applicable here idk
 # add way of importing image and tracing area of subject
