@@ -8,6 +8,7 @@ canvas = tk.Canvas(root, width=500, height=400, bg="white")
 canvas.pack()
 
 coords = []
+vtcFiltered = []
 start = (0, 0)
 sArea = 0
 areas = []
@@ -23,16 +24,18 @@ resetMessage = canvas.create_text(250, 380, text="Cmd-r to reset canvas", fill="
 
 
 def startDrawing(event=None): 
-    global isDrawing, start, coords, newLoop
+    global isDrawing, start, coords, newLoop, vtcFiltered
     coords.clear()
     start = (event.x, event.y)
     coords.append(start)
     canvas.bind("<Motion>", mouseMoves)  
 
     if not newLoop: 
-        canvas.delete("temp")  
+        canvas.delete("temp")
+        canvas.delete("csum")
         areas.clear()
         centroids.clear()
+        vtcFiltered.clear()
     else: 
         canvas.delete("csum")
         newLoop = False
@@ -41,12 +44,19 @@ def startDrawing(event=None):
     isDrawing = True
     
 def mouseMoves(event=None): 
-    global coords, sArea, centroids, isDrawing, areas
+    global coords, sArea, centroids, isDrawing, areas, vtcFiltered
 
     if isDrawing == True: 
         if len(coords) > 10 and isNearStart(event.x, event.y): 
             coords.append(start)
             coordsFiltered = distanceFilter(coords)
+
+            vtcFiltered.append([])
+            if vtcFiltered: 
+                vtcFiltered[-1].append(coordsFiltered)
+            else: 
+                vtcFiltered[0].append(coordsFiltered)
+
             canvas.tag_raise("text", "temp")
             canvas.tag_raise("oval", "polygon")
             sArea = signedPolygonArea(coordsFiltered)
@@ -54,8 +64,8 @@ def mouseMoves(event=None):
             centroid = polygonCentroid(coordsFiltered, sArea)
             centroids.append(centroid)
             areaSum = addAreas(areas)
-            canvas.itemconfig(textArea, text=f"Area: {areaSum} px^2")
             centroidSum = addCentroid(centroids, areas, areaSum)
+            canvas.itemconfig(textArea, text=f"Area: {areaSum} px^2")
             canvas.itemconfig(textCentroid, text=f"Centroid: {centroidSum}")
 
             if areaSum != areas[0]: 
@@ -176,6 +186,15 @@ def addCentroid(centroidList, areaList, areaTotal):
         
     return (round(ctx, 2), round(cty, 2))
     
+def segmentIntersects(p1, p2, p3, p4): 
+
+    return False
+
+def isSelfIntersecting(vertices, verticesFiltered):
+
+    return False
+
+
 
 addLoopButton = tk.Button(root, text="Add Loop", command=addLoop)
 addLoopButton.place(x=400, y=5)
