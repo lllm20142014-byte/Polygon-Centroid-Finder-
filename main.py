@@ -8,13 +8,15 @@ canvas = tk.Canvas(root, width=500, height=400, bg="white")
 canvas.pack()
 
 coords = []
-vtcFiltered = []
+polygons = []
 start = (0, 0)
 sArea = 0
 areas = []
+sAreas = []
 centroids = []
 isDrawing = False
 newLoop = False
+intersected = None
 
 textArea = canvas.create_text(100, 30, text="", fill="black", tags="text", font=("Arial", 11))
 textCentroid = canvas.create_text(100, 50, text="", fill="black", tags="text", font=("Arial", 11))
@@ -24,47 +26,52 @@ resetMessage = canvas.create_text(250, 380, text="Cmd-r to reset canvas", fill="
 
 
 def startDrawing(event=None): 
-    global isDrawing, start, coords, newLoop, vtcFiltered
+    global isDrawing, start, coords, newLoop, polygons, intersected 
     coords.clear()
     start = (event.x, event.y)
     coords.append(start)
     canvas.bind("<Motion>", mouseMoves)  
 
-    if not newLoop: 
+    if not (newLoop or intersected): 
         canvas.delete("temp")
         canvas.delete("csum")
-        areas.clear()
+        sAreas.clear()
         centroids.clear()
-        vtcFiltered.clear()
+        polygons.clear()
     else: 
         canvas.delete("csum")
         newLoop = False
+        intersected = False
     
     drawOval(start)
     isDrawing = True
     
 def mouseMoves(event=None): 
-    global coords, sArea, centroids, isDrawing, areas, vtcFiltered
+    global coords, sArea, centroids, isDrawing, sAreas, polygons, areas, intersected 
 
     if isDrawing == True: 
         if len(coords) > 10 and isNearStart(event.x, event.y): 
             coords.append(start)
             coordsFiltered = distanceFilter(coords)
 
-            vtcFiltered.append([])
-            if vtcFiltered: 
-                vtcFiltered[-1].append(coordsFiltered)
+            polygons.append([])
+            if polygons: 
+                polygons[-1].append(coordsFiltered)
             else: 
-                vtcFiltered[0].append(coordsFiltered)
+                polygons[0].append(coordsFiltered)
 
             canvas.tag_raise("text", "temp")
             canvas.tag_raise("oval", "polygon")
             sArea = signedPolygonArea(coordsFiltered)
-            areas.append(abs(sArea))
+
+            sAreas.append(sArea)
+            areas.append(sArea)
+
+
             centroid = polygonCentroid(coordsFiltered, sArea)
             centroids.append(centroid)
-            areaSum = addAreas(areas)
-            centroidSum = addCentroid(centroids, areas, areaSum)
+            areaSum = addAreas(sAreas)
+            centroidSum = addCentroid(centroids, sAreas, areaSum)
             canvas.itemconfig(textArea, text=f"Area: {areaSum} px^2")
             canvas.itemconfig(textCentroid, text=f"Centroid: {centroidSum}")
 
@@ -87,7 +94,13 @@ def mouseMoves(event=None):
 
         else: 
             coords.append((event.x, event.y))
-
+            if lassoSelfIntersects(coords): 
+                intersected = True 
+                canvas.delete("lasso", "oval")
+                coords.clear()
+                isDrawing = False
+                return
+                
         canvas.delete("lasso")
         canvas.create_line(coords, 
             fill="black", 
@@ -187,12 +200,28 @@ def addCentroid(centroidList, areaList, areaTotal):
     return (round(ctx, 2), round(cty, 2))
     
 def segmentIntersects(p1, p2, p3, p4): 
+    def crossZ(o, a, b): 
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    
+    d1 = crossZ(p1, p2, p3)
+    d2 = crossZ(p1, p2, p4)
+    d3 = crossZ(p3, p4, p1)
+    d4 = crossZ(p3, p4, p2)
 
+    if ((d1 < 0 and d2 > 0) or (d1 > 0 and d2 < 0)) and ((d3 < 0 and d4 > 0) or (d3 > 0 and d4 < 0)): 
+        return True 
     return False
 
-def isSelfIntersecting(vertices, verticesFiltered):
+def lassoSelfIntersects(line):
+    if len(line) < 4: 
+        return False
+    p1, p2 = line[-2], line[-1]
 
+    for i in range(len(line) - 3): 
+        if segmentIntersects(p1, p2, line[i], line[i+1]): 
+            return True 
     return False
+
 
 
 
@@ -203,6 +232,13 @@ root.bind("<Command-r>", resetCanvas)
 
 
 root.mainloop()
+
+
+# still have all these area lists and stuff that is hard to keep track of / have to clean up
+# need ray casting algorithm for polygon detection
+# need intersection for polygons already existing
+
+
 
 
 # need to store vertices of every individual polygon
