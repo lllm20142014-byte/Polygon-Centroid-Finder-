@@ -7,29 +7,26 @@ root.title("simple polygon calculator")
 canvas = tk.Canvas(root, width=500, height=400, bg="white")
 canvas.pack()
 
-coords = []
-polygons = []
-start = (0, 0)
-sArea = 0
-areas = []
-sAreas = []
-centroids = []
-isDrawing = False
-newLoop = False
-intersected = None
-
 textArea = canvas.create_text(100, 30, text="", fill="black", tags="text", font=("Arial", 11))
 textCentroid = canvas.create_text(100, 50, text="", fill="black", tags="text", font=("Arial", 11))
 textPosition = canvas.create_text(50, 380, text="", fill="black", tags="text", font=("Arial", 10))
 resetMessage = canvas.create_text(250, 380, text="Cmd-r to reset canvas", fill="black", tags="text", font=("Arial", 8))
 
-
+isDrawing = False
+start = (0, 0)
+coords = []
+newLoop = False
+polygons = []
+intersected = None
+lassoCoords = []
 
 def startDrawing(event=None): 
-    global isDrawing, start, coords, newLoop, polygons, intersected 
+    global isDrawing, start, coords, newLoop, polygons, intersected, lassoCoords
     coords.clear()
+    lassoCoords.clear()
     start = (event.x, event.y)
     coords.append(start)
+    lassoCoords.append(start)
     canvas.bind("<Motion>", mouseMoves)  
 
     if not (newLoop or intersected): 
@@ -46,29 +43,33 @@ def startDrawing(event=None):
     drawOval(start)
     isDrawing = True
     
+sArea = 0
+centroids = []
+sAreas = []
+areas = []
+
 def mouseMoves(event=None): 
-    global coords, sArea, centroids, isDrawing, sAreas, polygons, areas, intersected 
+    global coords, sArea, centroids, isDrawing, sAreas, polygons, areas, intersected, lassoCoords
 
     if isDrawing == True: 
         if len(coords) > 10 and isNearStart(event.x, event.y): 
             coords.append(start)
-            coordsFiltered = distanceFilter(coords)
 
             polygons.append([])
             if polygons: 
-                polygons[-1].append(coordsFiltered)
+                polygons[-1].append(coords)
             else: 
-                polygons[0].append(coordsFiltered)
+                polygons[0].append(coords)
 
             canvas.tag_raise("text", "temp")
             canvas.tag_raise("oval", "polygon")
-            sArea = signedPolygonArea(coordsFiltered)
+            sArea = signedPolygonArea(coords)
 
             sAreas.append(sArea)
             areas.append(sArea)
 
 
-            centroid = polygonCentroid(coordsFiltered, sArea)
+            centroid = polygonCentroid(coords, sArea)
             centroids.append(centroid)
             areaSum = addAreas(sAreas)
             centroidSum = addCentroid(centroids, sAreas, areaSum)
@@ -92,17 +93,24 @@ def mouseMoves(event=None):
                 drawCross(centroidSum, 20, "purple", "csum")
             isDrawing = False
 
+        p = (event.x, event.y)
+        if not coords:
+            coords.append(p)
         else: 
-            coords.append((event.x, event.y))
-            if lassoSelfIntersects(coords): 
-                intersected = True 
-                canvas.delete("lasso", "oval")
-                coords.clear()
-                isDrawing = False
-                return
-                
+            dx = p[0] - coords[-1][0]
+            dy = p[1] - coords[-1][1]
+            if dx ** 2 + dy ** 2 >= 5 ** 2: 
+                coords.append(p)
+        if lassoSelfIntersects(coords): 
+            intersected = True 
+            canvas.delete("lasso", "oval")
+            coords.clear()
+            isDrawing = False
+            return
+        
+        lassoCoords.append(p)
         canvas.delete("lasso")
-        canvas.create_line(coords, 
+        canvas.create_line(lassoCoords, 
             fill="black", 
             width=2, 
             tags=("lasso", "temp"))
@@ -162,20 +170,6 @@ def resetCanvas(event=None):
     start = None
     canvas.unbind("<Motion>")
 
-def distanceFilter(points, minDistance=5):
-    filtered = []
-    for p in points: 
-        if not filtered:
-            filtered.append(p)
-            continue
-        dx = p[0] - filtered[-1][0]
-        dy = p[1] - filtered[-1][1]
-        if dx ** 2 + dy ** 2 >= minDistance ** 2: 
-            filtered.append(p)
-    if filtered[-1] != filtered[0]: 
-        filtered.append(filtered[0])
-    return filtered
-
 def addLoop():
     global newLoop
     newLoop = True 
@@ -210,6 +204,7 @@ def segmentIntersects(p1, p2, p3, p4):
 
     if ((d1 < 0 and d2 > 0) or (d1 > 0 and d2 < 0)) and ((d3 < 0 and d4 > 0) or (d3 > 0 and d4 < 0)): 
         return True 
+    print(d1, d2, d3, d4)
     return False
 
 def lassoSelfIntersects(line):
@@ -218,9 +213,13 @@ def lassoSelfIntersects(line):
     p1, p2 = line[-2], line[-1]
 
     for i in range(len(line) - 3): 
-        if segmentIntersects(p1, p2, line[i], line[i+1]): 
+        p3, p4 = line[i], line[i+1]
+        if p1 == p3 or p2 == p4: 
+            continue
+        if segmentIntersects(p1, p2, p3, p4): 
             return True 
     return False
+
 
 
 
@@ -234,20 +233,14 @@ root.bind("<Command-r>", resetCanvas)
 root.mainloop()
 
 
+
+# maybe separate polygons and holes into separate categories 
+
 # still have all these area lists and stuff that is hard to keep track of / have to clean up
 # need ray casting algorithm for polygon detection
 # need intersection for polygons already existing
 
 
-
-
 # need to store vertices of every individual polygon
 # note: right now, all areas are positive 
 # hardcode negative areas for now until i can detect if they are inside something else 
-# NEED SELF INTERSECTION DETECTION
-# create possibility for a second or more loops, make everything list instead
-# create detection for smaller shape drawn before a bigger one and identify biggest one (if inside)
-# maybe need area, centroid list and display for total and each individual
-# implement ray casting algorithm if applicable here idk
-# add way of importing image and tracing area of subject
-# consider implementing some kind of density gradient assigning pixel regions with weights
