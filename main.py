@@ -22,7 +22,7 @@ lassoCoords = []
 
 def startDrawing(event=None): 
     global isDrawing, start, coords, newLoop, polygons, intersected, lassoCoords
-    coords.clear()
+    coords = []
     lassoCoords.clear()
     start = (event.x, event.y)
     coords.append(start)
@@ -54,29 +54,48 @@ def mouseMoves(event=None):
     if isDrawing == True: 
         if len(coords) > 10 and isNearStart(event.x, event.y): 
             coords.append(start)
-
-            polygons.append([])
-            if polygons: 
-                polygons[-1].append(coords)
-            else: 
-                polygons[0].append(coords)
+            polygons.append(coords)
 
             canvas.tag_raise("text", "temp")
             canvas.tag_raise("oval", "polygon")
+
             sArea = signedPolygonArea(coords)
-
-            sAreas.append(sArea)
-            areas.append(sArea)
-
-
             centroid = polygonCentroid(coords, sArea)
             centroids.append(centroid)
-            areaSum = addAreas(sAreas)
-            centroidSum = addCentroid(centroids, sAreas, areaSum)
-            canvas.itemconfig(textArea, text=f"Area: {areaSum} px^2")
+
+            sAreas.append(sArea)
+            if not areas: 
+                areas.append(abs(sArea))
+                canvas.create_polygon(coords, 
+                    fill="lightblue", 
+                    outline="black",
+                    tags=("polygon", "temp"))
+            else: 
+                if containedByPolygon(polygons): 
+                    areas.append(-abs(sArea))
+                    canvas.create_polygon(coords, 
+                    fill="white", 
+                    outline="black",
+                    tags=("polygon", "temp"))
+                else: 
+                    areas.append(abs(sArea))
+                    canvas.create_polygon(coords, 
+                    fill="lightblue", 
+                    outline="black",
+                    tags=("polygon", "temp"))
+
+
+                
+                
+            # if poly is within another hole want it to not draw 
+
+            
+            totalArea = addAreas(areas)
+            centroidSum = addCentroid(centroids, sAreas, totalArea)
+            canvas.itemconfig(textArea, text=f"Area: {totalArea} px^2")
             canvas.itemconfig(textCentroid, text=f"Centroid: {centroidSum}")
 
-            if areaSum != areas[0]: 
+            if totalArea != areas[0]: 
                 canvas.create_polygon(coords, 
                     fill="white", 
                     outline="black",
@@ -101,7 +120,8 @@ def mouseMoves(event=None):
             dy = p[1] - coords[-1][1]
             if dx ** 2 + dy ** 2 >= 5 ** 2: 
                 coords.append(p)
-        if lassoSelfIntersects(coords): 
+
+        if lassoSelfIntersects(coords) or intersectsPolygons(coords, polygons): 
             intersected = True 
             canvas.delete("lasso", "oval")
             coords.clear()
@@ -132,18 +152,18 @@ def signedPolygonArea(vertices):
     return signedArea
 
 def polygonCentroid(vertices, signedArea):
-        c_x = 0
-        c_y = 0
+        cx = 0
+        cy = 0
 
         for i in range(len(vertices)-1): 
-            c_x += (vertices[i][0] + vertices[i+1][0]) * (vertices[i][0] * vertices[i+1][1] - vertices[i+1][0] * vertices[i][1])
-            c_y += (vertices[i][1] + vertices[i+1][1]) * (vertices[i][0] * vertices[i+1][1] - vertices[i+1][0] * vertices[i][1])  
+            cx += (vertices[i][0] + vertices[i+1][0]) * (vertices[i][0] * vertices[i+1][1] - vertices[i+1][0] * vertices[i][1])
+            cy += (vertices[i][1] + vertices[i+1][1]) * (vertices[i][0] * vertices[i+1][1] - vertices[i+1][0] * vertices[i][1])  
         
-        c_x /= 6 * signedArea
-        c_y /= 6 * signedArea
-        c_x = round(c_x, 2)
-        c_y = round(c_y, 2)
-        return (c_x, c_y)
+        cx /= 6 * signedArea
+        cy /= 6 * signedArea
+        cx = round(cx, 2)
+        cy = round(cy, 2)
+        return (cx, cy)
 
 def drawCross(coord, size=10, color="red", tag="temp"): 
     d = size/2
@@ -166,7 +186,7 @@ def drawOval(coord, r=4):
 def resetCanvas(event=None):
     global coords, start
     canvas.delete("temp")
-    coords.clear()
+    coords = []
     start = None
     canvas.unbind("<Motion>")
 
@@ -175,12 +195,12 @@ def addLoop():
     newLoop = True 
 
 def addAreas(areaList): 
-    areaTotal = 0
+    total = 0
 
     for i in range(len(areaList)): 
-        areaTotal += areaList[i]
+        total += areaList[i]
     
-    return areaTotal
+    return total
 
 def addCentroid(centroidList, areaList, areaTotal):
     ctx, cty = (0, 0)
@@ -220,7 +240,38 @@ def lassoSelfIntersects(line):
             return True 
     return False
 
+def intersectsPolygons(line, polys):
+    if len(line) < 4 or len(polys) == 0: 
+        return False
+    p1, p2 = line[-2], line[-1]
 
+    for i, poly in enumerate(polys):
+        for j in range(len(poly) - 1): 
+            p3, p4 = polys[i][j], polys[i][j+1]
+            if p1 == p3 or p2 == p4: 
+                continue
+            if segmentIntersects(p1, p2, p3, p4): 
+                return True 
+    return False
+        
+def pointInPolygon(x, y, poly): 
+    inside = False 
+
+    for i in range(len(poly) - 1): 
+        x1, y1 = poly[i]
+        x2, y2 = poly[i + 1]
+        if ((y1 > y) != (y2 > y)) and (x < (y - y1) * (x2 - x1)/(y2 - y1 + 1e-9) + x1): 
+            inside = not inside 
+    return inside 
+
+def containedByPolygon(polys): 
+    global centroid
+
+    cx, cy = centroid
+    for i in range(len(polys)):
+        if pointInPolygon(cx, cy, polys[i]): 
+            return True
+    return False
 
 
 
@@ -232,6 +283,9 @@ root.bind("<Command-r>", resetCanvas)
 
 root.mainloop()
 
+
+# some problem with centroid assigning 
+# do i need sAreas, check if the orientation matters there or something
 
 
 # maybe separate polygons and holes into separate categories 
